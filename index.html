@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PitchIQ - Jadwal & AI Analisis Sepak Bola</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        emerald: {
+                            400: '#34d399',
+                            500: '#10b981',
+                            600: '#059669',
+                            900: '#064e3b',
+                            950: '#022c22',
+                        },
+                        slate: {
+                            850: '#151e2e',
+                            900: '#0f172a',
+                            950: '#020617',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chart.js for Radar Visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            background-color: #020617;
+            color: #f8fafc;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.08) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(16, 185, 129, 0.05) 0px, transparent 50%);
+            min-height: 100vh;
+        }
+        .glass-card {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(51, 65, 85, 0.55);
+        }
+        .match-row {
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid rgba(51, 65, 85, 0.45);
+            transition: all 0.2s ease;
+        }
+        .match-row:hover {
+            background: rgba(30, 41, 59, 0.85);
+            border-color: rgba(16, 185, 129, 0.45);
+            transform: translateY(-1px);
+        }
+        .glow-emerald {
+            box-shadow: 0 0 30px -8px rgba(16, 185, 129, 0.3);
+        }
+        /* Hide scrollbar for horizontal date tabs on mobile */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        @keyframes pulse-live {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.95); }
+        }
+        .animate-live {
+            animation: pulse-live 1.5s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-emerald-500/30 selection:text-emerald-200 flex flex-col min-h-screen">
+
+    <!-- Navbar -->
+    <header class="border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+                    <i data-lucide="calendar-days" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
+                        PitchIQ <span class="text-[10px] uppercase tracking-wider font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full">Jadwal & AI</span>
+                    </h1>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button type="button" onclick="configureGeminiKey()" class="text-xs font-semibold px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all" title="Atur Gemini API Key">
+                    <span class="hidden sm:inline">⚙ API Key</span><span class="sm:hidden">⚙ API</span>
+                </button>
+                <button id="refreshScheduleAiBtn" onclick="loadScheduleViaAI()" class="text-xs font-semibold px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 transition-all flex items-center gap-1.5">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Muat Jadwal via AI</span>
+                    <span class="sm:hidden">AI Jadwal</span>
+                </button>
+                <div class="hidden md:flex items-center gap-2 text-xs text-slate-400 bg-slate-900/80 px-3 py-1.5 rounded-full border border-slate-800">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>WIB • Gemini 3 Flash</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Hero & Controls Card -->
+        <section class="glass-card rounded-2xl p-4 sm:p-6 shadow-2xl space-y-5">
+            <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div>
+                    <h2 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                        Jadwal Pertandingan & <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">Prediksi Otomatis</span>
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-400 mt-1">
+                        Pilih tanggal dan klik salah satu pertandingan di bawah untuk langsung menganalisis & mendapatkan tebakan skor dari AI.
+                    </p>
+                </div>
+                <!-- Specific Date Picker -->
+                <div class="flex items-center gap-2 bg-slate-950/90 border border-slate-700/80 rounded-xl px-3 py-2 w-full md:w-auto">
+                    <i data-lucide="calendar" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                    <label for="customDatePicker" class="text-xs text-slate-400 shrink-0">Tanggal:</label>
+                    <input type="date" id="customDatePicker" class="bg-transparent text-sm font-medium text-white focus:outline-none w-full md:w-auto [color-scheme:dark]">
+                </div>
+            </div>
+
+            <!-- Horizontal Date Tabs (-2 to +3 days) -->
+            <div id="dateTabsContainer" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <!-- Populated dynamically by JS -->
+            </div>
+
+            <!-- Search & League Filter Row -->
+            <div class="flex flex-col lg:flex-row gap-3 pt-2 border-t border-slate-800/80">
+                <!-- Team Search -->
+                <div class="relative flex-grow lg:max-w-xs">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="teamSearchInput" placeholder="Cari nama tim atau liga..."
+                        class="w-full bg-slate-950/90 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-all">
+                </div>
+                <!-- League Filter Pills -->
+                <div id="leagueFilterContainer" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 flex-grow">
+                    <!-- Populated dynamically by JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- Error / Info Banner (No alert()) -->
+        <div id="bannerBox" class="hidden glass-card rounded-xl p-3.5 flex items-center justify-between gap-3 border-amber-500/40 bg-amber-950/25">
+            <div class="flex items-center gap-2.5 text-xs sm:text-sm text-amber-200">
+                <i data-lucide="info" class="w-4 h-4 text-amber-400 shrink-0"></i>
+                <span id="bannerText">-</span>
+            </div>
+            <button onclick="document.getElementById('bannerBox').classList.add('hidden')" class="text-slate-400 hover:text-white p-1">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- Schedule Feed Meta Header -->
+        <div class="flex items-center justify-between px-1">
+            <div class="flex items-center gap-2">
+                <span id="activeDateLabel" class="text-sm sm:text-base font-bold text-white">-</span>
+                <span id="matchCountBadge" class="text-[11px] font-semibold bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full">0 Pertandingan</span>
+            </div>
+            <span class="text-[11px] text-slate-400 hidden sm:inline">Klik kartu laga untuk analisis AI & tebakan skor</span>
+        </div>
+
+        <!-- Schedule Loading Skeleton -->
+        <div id="scheduleLoading" class="hidden space-y-4">
+            <div class="glass-card rounded-2xl p-5 animate-pulse space-y-3">
+                <div class="h-4 w-40 bg-slate-800 rounded"></div>
+                <div class="h-14 bg-slate-800/70 rounded-xl"></div>
+                <div class="h-14 bg-slate-800/70 rounded-xl"></div>
+            </div>
+            <div class="glass-card rounded-2xl p-5 animate-pulse space-y-3">
+                <div class="h-4 w-36 bg-slate-800 rounded"></div>
+                <div class="h-14 bg-slate-800/70 rounded-xl"></div>
+            </div>
+        </div>
+
+        <!-- Schedule Feed Grouped by League -->
+        <section id="scheduleFeed" class="space-y-6">
+            <!-- Dynamically populated -->
+        </section>
+
+        <!-- Empty State -->
+        <div id="emptyScheduleState" class="hidden glass-card rounded-2xl p-12 text-center space-y-3">
+            <i data-lucide="calendar-x" class="w-10 h-10 text-slate-600 mx-auto"></i>
+            <h3 class="text-base font-bold text-slate-300">Tidak ada pertandingan yang cocok</h3>
+            <p class="text-xs text-slate-400 max-w-sm mx-auto">Coba ubah filter liga atau kata kunci pencarian. Jadwal contoh adalah simulasi; jadwal AI generatif bukan sumber jadwal resmi.</p>
+        </div>
+
+    </main>
+
+    <!-- Footer Disclaimer -->
+    <footer class="border-t border-slate-800/80 bg-slate-950/90 mt-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center space-y-2">
+            <p class="text-xs text-slate-400 max-w-3xl mx-auto leading-relaxed">
+                <strong class="text-slate-300">Disclaimer:</strong> PitchIQ menyediakan estimasi statistik dan analisis berbasis AI untuk tujuan edukasi, analisis taktik, dan hiburan olahraga semata. Sepak bola memiliki variansi tinggi (kartu merah, penalti, cedera mendadak) sehingga prediksi yang ditampilkan bukan jaminan hasil pasti.
+            </p>
+            <p class="text-[11px] text-slate-500">
+                © 2026 PitchIQ Analytics Dashboard • Analisis AI memerlukan Gemini API Key
+            </p>
+        </div>
+    </footer>
+
+    <!-- Analysis Modal / Drawer -->
+    <div id="analysisModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <!-- Backdrop -->
+        <div onclick="closeAnalysisModal()" class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"></div>
+
+        <!-- Modal Content -->
+        <div class="relative z-10 w-full max-w-4xl max-h-[92vh] sm:max-h-[90vh] bg-slate-900 border border-slate-700/80 rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden glow-emerald">
+            
+            <!-- Modal Header -->
+            <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-800 bg-slate-950/70 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                        <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-white leading-tight">Analisis & Tebakan Skor AI</h3>
+                        <p id="modalLeagueSubtitle" class="text-[11px] text-slate-400">-</p>
+                    </div>
+                </div>
+                <button onclick="closeAnalysisModal()" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Scrollable Modal Body -->
+            <div class="overflow-y-auto p-5 sm:p-6 space-y-6 flex-grow">
+
+                <!-- Loading State inside Modal -->
+                <div id="modalLoading" class="py-16 text-center space-y-5">
+                    <div class="relative w-16 h-16 mx-auto">
+                        <div class="absolute inset-0 rounded-full border-4 border-slate-800"></div>
+                        <div class="absolute inset-0 rounded-full border-4 border-emerald-500 border-t-transparent animate-spin"></div>
+                        <i data-lucide="cpu" class="w-6 h-6 text-emerald-400 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-pulse"></i>
+                    </div>
+                    <div>
+                        <h4 id="modalLoadingStatus" class="text-base font-bold text-white mb-1">Menganalisis statistik & taktik kedua tim...</h4>
+                        <p class="text-xs text-slate-400">Memproses form terkini, H2H, cedera, dan simulasi skor akhir.</p>
+                    </div>
+                </div>
+
+                <!-- Error State inside Modal -->
+                <div id="modalError" class="hidden bg-rose-950/40 border border-rose-500/40 rounded-2xl p-6 text-center space-y-3">
+                    <i data-lucide="alert-circle" class="w-8 h-8 text-rose-400 mx-auto"></i>
+                    <p id="modalErrorText" class="text-sm text-rose-200">Gagal memuat analisis AI.</p>
+                    <button id="modalRetryBtn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors">
+                        Coba Lagi
+                    </button>
+                </div>
+
+                <!-- Loaded Analysis Content -->
+                <div id="modalResults" class="hidden space-y-6">
+                    <!-- Score Prediction Header -->
+                    <div class="rounded-2xl p-5 sm:p-6 bg-slate-950/75 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-5">
+                        <div class="text-center sm:text-left flex-1">
+                            <span class="text-[10px] uppercase tracking-wider font-semibold text-emerald-400">Tuan Rumah</span>
+                            <h4 id="resHomeTeam" class="text-xl sm:text-2xl font-extrabold text-white mt-0.5">-</h4>
+                        </div>
+
+                        <div class="flex flex-col items-center px-6 py-3 rounded-2xl bg-slate-900 border border-emerald-500/30 shadow-inner min-w-[160px]">
+                            <span class="text-[10px] uppercase tracking-widest text-emerald-400 font-semibold mb-1">Tebakan Skor</span>
+                            <div id="resScore" class="text-4xl font-black tracking-tight text-white">- - -</div>
+                            <span id="resConfidenceBadge" class="text-[10px] font-semibold mt-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                                Keyakinan: -
+                            </span>
+                        </div>
+
+                        <div class="text-center sm:text-right flex-1">
+                            <span class="text-[10px] uppercase tracking-wider font-semibold text-sky-400">Tim Tamu</span>
+                            <h4 id="resAwayTeam" class="text-xl sm:text-2xl font-extrabold text-white mt-0.5">-</h4>
+                        </div>
+                    </div>
+
+                    <!-- Probabilities & Radar Grid -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        <!-- Probability Bars + Insight -->
+                        <div class="lg:col-span-6 bg-slate-950/60 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4">
+                            <div>
+                                <div class="flex items-center justify-between mb-3">
+                                    <h5 class="text-sm font-bold text-white flex items-center gap-2">
+                                        <i data-lucide="pie-chart" class="w-4 h-4 text-emerald-400"></i> Probabilitas Hasil
+                                    </h5>
+                                    <span class="text-[11px] text-slate-400">Total 100%</span>
+                                </div>
+                                <div class="w-full h-4 rounded-full overflow-hidden flex bg-slate-800 mb-4">
+                                    <div id="barHome" class="bg-emerald-500 h-full transition-all duration-700" style="width: 33%"></div>
+                                    <div id="barDraw" class="bg-slate-400 h-full transition-all duration-700" style="width: 34%"></div>
+                                    <div id="barAway" class="bg-sky-500 h-full transition-all duration-700" style="width: 33%"></div>
+                                </div>
+                                <div class="space-y-2.5">
+                                    <div class="flex items-center justify-between text-xs sm:text-sm p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+                                        <span class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> <span id="probHomeLabel">Tuan Rumah</span></span>
+                                        <span id="probHomeVal" class="font-bold text-emerald-400">-%</span>
+                                    </div>
+                                    <div class="flex items-center justify-between text-xs sm:text-sm p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+                                        <span class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> Seri (Draw)</span>
+                                        <span id="probDrawVal" class="font-bold text-slate-300">-%</span>
+                                    </div>
+                                    <div class="flex items-center justify-between text-xs sm:text-sm p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+                                        <span class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span> <span id="probAwayLabel">Tim Tamu</span></span>
+                                        <span id="probAwayVal" class="font-bold text-sky-400">-%</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="pt-3 border-t border-slate-800">
+                                <h6 class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 mb-1.5 flex items-center gap-1.5">
+                                    <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i> Insight Taktis AI
+                                </h6>
+                                <p id="resNarrative" class="text-xs sm:text-sm text-slate-300 leading-relaxed">-</p>
+                            </div>
+                        </div>
+
+                        <!-- Radar Chart -->
+                        <div class="lg:col-span-6 bg-slate-950/60 border border-slate-800 rounded-2xl p-5 flex flex-col">
+                            <h5 class="text-sm font-bold text-white flex items-center gap-2 mb-3">
+                                <i data-lucide="radar" class="w-4 h-4 text-emerald-400"></i> Perbandingan Kekuatan Tim
+                            </h5>
+                            <div class="relative flex-grow min-h-[250px] w-full">
+                                <canvas id="radarChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 6 Key Factors -->
+                    <div>
+                        <h5 class="text-sm font-bold text-white flex items-center gap-2 mb-3">
+                            <i data-lucide="layers" class="w-4 h-4 text-emerald-400"></i> 6 Faktor Penentu Utama
+                        </h5>
+                        <div id="factorsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                            <!-- Injected dynamically -->
+                        </div>
+                    </div>
+
+                    <!-- Modal Disclaimer -->
+                    <div class="text-[11px] text-slate-400 bg-slate-950/80 border border-slate-800/80 rounded-xl p-3 text-center italic">
+                        *Estimasi ini dihasilkan secara probabilistik oleh AI untuk tujuan hiburan & analisis taktik, bukan jaminan hasil pasti pertandingan.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Gemini API Key Settings ---
+        // Key is stored only in this browser. Do not use this approach for a public,
+        // high-traffic production app; a browser-side key can be extracted.
+        function getGeminiApiKey() {
+            return (localStorage.getItem('pitchiq_gemini_api_key') || '').trim();
+        }
+
+        function configureGeminiKey() {
+            const currentKey = getGeminiApiKey();
+            const enteredKey = prompt(
+                'Masukkan Gemini API Key. Key disimpan di browser/perangkat ini. Jangan gunakan key pribadi untuk situs publik.',
+                currentKey
+            );
+
+            if (enteredKey === null) return;
+
+            if (!enteredKey.trim()) {
+                localStorage.removeItem('pitchiq_gemini_api_key');
+                showBanner('Gemini API Key dihapus. Fitur AI memerlukan API Key untuk bekerja.');
+                return;
+            }
+
+            localStorage.setItem('pitchiq_gemini_api_key', enteredKey.trim());
+            showBanner('Gemini API Key tersimpan di browser ini.');
+        }
+
+        // --- State & Constants ---
+        let selectedDate = getFormattedDateOffset(0); // YYYY-MM-DD (Today)
+        let activeLeagueFilter = 'ALL';
+        let searchQuery = '';
+        let currentMatches = [];
+        let radarChartInstance = null;
+        let lastSelectedMatch = null;
+        let loadingInterval = null;
+
+        const LEAGUE_META = {
+            'Premier League': { flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', country: 'Inggris' },
+            'La Liga': { flag: '🇪🇸', country: 'Spanyol' },
+            'Serie A': { flag: '🇮🇹', country: 'Italia' },
+            'Bundesliga': { flag: '🇩🇪', country: 'Jerman' },
+            'Ligue 1': { flag: '🇫🇷', country: 'Prancis' },
+            'Liga 1 Indonesia': { flag: '🇮🇩', country: 'Indonesia' },
+            'Liga Champions': { flag: '🇪🇺', country: 'Eropa' }
+        };
+
+        const FILTER_LEAGUES = [
+            'ALL',
+            'Premier League',
+            'La Liga',
+            'Serie A',
+            'Bundesliga',
+            'Ligue 1',
+            'Liga 1 Indonesia',
+            'Liga Champions'
+        ];
+
+        // Dynamic fallback fixture pool so every date feels rich and distinct
+        const FIXTURE_POOL = [
+            { league: 'Premier League', home: 'Arsenal', away: 'Manchester City', time: '22:30' },
+            { league: 'Premier League', home: 'Liverpool', away: 'Chelsea', time: '00:30' },
+            { league: 'Premier League', home: 'Manchester United', away: 'Tottenham Hotspur', time: '20:00' },
+            { league: 'Premier League', home: 'Newcastle United', away: 'Aston Villa', time: '22:00' },
+            { league: 'La Liga', home: 'Real Madrid', away: 'FC Barcelona', time: '03:00' },
+            { league: 'La Liga', home: 'Atletico Madrid', away: 'Sevilla', time: '23:30' },
+            { league: 'La Liga', home: 'Real Sociedad', away: 'Athletic Bilbao', time: '01:00' },
+            { league: 'Serie A', home: 'Inter Milan', away: 'AC Milan', time: '02:45' },
+            { league: 'Serie A', home: 'Juventus', away: 'Napoli', time: '00:00' },
+            { league: 'Serie A', home: 'AS Roma', away: 'Lazio', time: '23:00' },
+            { league: 'Bundesliga', home: 'Bayern Munich', away: 'Borussia Dortmund', time: '00:30' },
+            { league: 'Bundesliga', home: 'Bayer Leverkusen', away: 'RB Leipzig', time: '21:30' },
+            { league: 'Ligue 1', home: 'PSG', away: 'Olympique Marseille', time: '02:45' },
+            { league: 'Ligue 1', home: 'AS Monaco', away: 'Lyon', time: '23:00' },
+            { league: 'Liga 1 Indonesia', home: 'Persib Bandung', away: 'Persija Jakarta', time: '19:00' },
+            { league: 'Liga 1 Indonesia', home: 'Persebaya Surabaya', away: 'Arema FC', time: '15:30' },
+            { league: 'Liga 1 Indonesia', home: 'Bali United', away: 'PSM Makassar', time: '19:00' },
+            { league: 'Liga Champions', home: 'Real Madrid', away: 'Bayern Munich', time: '03:00' },
+            { league: 'Liga Champions', home: 'Manchester City', away: 'Inter Milan', time: '03:00' },
+            { league: 'Liga Champions', home: 'Arsenal', away: 'PSG', time: '03:00' }
+        ];
+
+        // --- Date Helpers ---
+        function getFormattedDateOffset(offsetDays) {
+            const d = new Date();
+            d.setDate(d.getDate() + offsetDays);
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        function formatIndoDate(dateStr, includeDayName = true) {
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const dateObj = new Date(y, m - 1, d);
+            const options = includeDayName
+                ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }
+                : { day: 'numeric', month: 'short' };
+            return dateObj.toLocaleDateString('id-ID', options);
+        }
+
+        function getRelativeDayLabel(dateStr) {
+            const today = getFormattedDateOffset(0);
+            const yesterday = getFormattedDateOffset(-1);
+            const tomorrow = getFormattedDateOffset(1);
+            if (dateStr === today) return 'Hari Ini';
+            if (dateStr === yesterday) return 'Kemarin';
+            if (dateStr === tomorrow) return 'Besok';
+            const [y, m, d] = dateStr.split('-').map(Number);
+            return new Date(y, m - 1, d).toLocaleDateString('id-ID', { weekday: 'short' });
+        }
+
+        // --- Deterministic Fallback Schedule Generator per Date ---
+        function generateFallbackSchedule(dateStr) {
+            const todayStr = getFormattedDateOffset(0);
+            // Simple numeric hash from date string
+            const hash = dateStr.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+            const selected = [];
+            const poolCopy = [...FIXTURE_POOL];
+
+            // Pick 10-12 matches deterministically varied by date
+            const targetCount = 10 + (hash % 3);
+            for (let i = 0; i < targetCount && poolCopy.length > 0; i++) {
+                const idx = (hash + i * 7) % poolCopy.length;
+                const item = poolCopy.splice(idx, 1)[0];
+
+                let status = 'Akan Datang';
+                let score = null;
+                if (dateStr < todayStr) {
+                    status = 'Selesai';
+                    const hScore = (hash + i) % 4;
+                    const aScore = (hash + i * 3) % 3;
+                    score = `${hScore} - ${aScore}`;
+                } else if (dateStr === todayStr && i % 4 === 0) {
+                    status = 'Live';
+                    score = `${(hash + i) % 3} - ${(hash + i * 2) % 2}`;
+                }
+
+                selected.push({
+                    id: `${dateStr}-${i}`,
+                    league: item.league,
+                    home: item.home,
+                    away: item.away,
+                    time: item.time,
+                    status: status,
+                    score: score
+                });
+            }
+            return selected;
+        }
+
+        // --- UI Rendering ---
+        function renderDateTabs() {
+            const container = document.getElementById('dateTabsContainer');
+            container.innerHTML = '';
+            for (let offset = -2; offset <= 3; offset++) {
+                const dateStr = getFormattedDateOffset(offset);
+                const isActive = dateStr === selectedDate;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.onclick = () => selectDate(dateStr);
+                btn.className = `shrink-0 px-4 py-2.5 rounded-xl border text-center transition-all min-w-[92px] ${
+                    isActive
+                        ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-lg shadow-emerald-950/50'
+                        : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-white hover:border-slate-600'
+                }`;
+                btn.innerHTML = `
+                    <div class="text-[11px] font-bold uppercase tracking-wider ${isActive ? 'text-emerald-400' : ''}">${getRelativeDayLabel(dateStr)}</div>
+                    <div class="text-xs font-medium mt-0.5">${formatIndoDate(dateStr, false)}</div>
+                `;
+                container.appendChild(btn);
+            }
+            document.getElementById('customDatePicker').value = selectedDate;
+            document.getElementById('activeDateLabel').textContent = formatIndoDate(selectedDate, true);
+        }
+
+        function renderLeagueFilters() {
+            const container = document.getElementById('leagueFilterContainer');
+            container.innerHTML = '';
+            FILTER_LEAGUES.forEach(league => {
+                const isActive = league === activeLeagueFilter;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.onclick = () => {
+                    activeLeagueFilter = league;
+                    renderLeagueFilters();
+                    renderScheduleFeed();
+                };
+                const label = league === 'ALL' ? 'Semua Liga' : `${LEAGUE_META[league]?.flag || '⚽'} ${league}`;
+                btn.className = `shrink-0 text-xs font-medium px-3.5 py-2 rounded-xl border transition-all ${
+                    isActive
+                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-900/40'
+                        : 'bg-slate-900/80 text-slate-300 border-slate-800 hover:border-emerald-500/40 hover:text-emerald-300'
+                }`;
+                btn.textContent = label;
+                container.appendChild(btn);
+            });
+        }
+
+        function renderScheduleFeed() {
+            const feed = document.getElementById('scheduleFeed');
+            const emptyState = document.getElementById('emptyScheduleState');
+            const countBadge = document.getElementById('matchCountBadge');
+
+            const filtered = currentMatches.filter(m => {
+                const matchLeague = activeLeagueFilter === 'ALL' || m.league === activeLeagueFilter;
+                const q = searchQuery.toLowerCase();
+                const matchSearch = !q || m.home.toLowerCase().includes(q) || m.away.toLowerCase().includes(q) || m.league.toLowerCase().includes(q);
+                return matchLeague && matchSearch;
+            });
+
+            countBadge.textContent = `${filtered.length} Pertandingan`;
+
+            if (filtered.length === 0) {
+                feed.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            // Group by League
+            const grouped = {};
+            filtered.forEach(m => {
+                if (!grouped[m.league]) grouped[m.league] = [];
+                grouped[m.league].push(m);
+            });
+
+            feed.innerHTML = '';
+            Object.keys(grouped).forEach(leagueName => {
+                const matches = grouped[leagueName];
+                const meta = LEAGUE_META[leagueName] || { flag: '🌍', country: 'Internasional' };
+
+                const section = document.createElement('div');
+                section.className = 'glass-card rounded-2xl overflow-hidden';
+
+                const headerHtml = `
+                    <div class="px-5 py-3 bg-slate-950/80 border-b border-slate-800/80 flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <span class="text-lg leading-none">${meta.flag}</span>
+                            <div>
+                                <h3 class="text-sm font-bold text-white leading-tight">${leagueName}</h3>
+                                <p class="text-[10px] text-slate-400">${meta.country}</p>
+                            </div>
+                        </div>
+                        <span class="text-[11px] font-medium text-slate-400 bg-slate-900 px-2.5 py-0.5 rounded-full border border-slate-800">${matches.length} Laga</span>
+                    </div>
+                `;
+
+                const listDiv = document.createElement('div');
+                listDiv.className = 'p-3 sm:p-4 space-y-2.5';
+
+                matches.forEach(match => {
+                    let statusBadge = '';
+                    if (match.status === 'Live') {
+                        statusBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30"><span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-live"></span>LIVE</span>`;
+                    } else if (match.status === 'Selesai') {
+                        statusBadge = `<span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">Selesai</span>`;
+                    } else {
+                        statusBadge = `<span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">Akan Datang</span>`;
+                    }
+
+                    const card = document.createElement('button');
+                    card.type = 'button';
+                    card.onclick = () => openAnalysisModal(match);
+                    card.className = 'match-row w-full text-left rounded-xl p-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer group';
+                    card.innerHTML = `
+                        <div class="flex items-center justify-between sm:justify-start gap-4 sm:w-36 shrink-0">
+                            <div class="flex items-center gap-1.5 text-xs font-bold text-slate-300">
+                                <i data-lucide="clock" class="w-3.5 h-3.5 text-emerald-400"></i>
+                                ${match.time} <span class="text-[10px] font-normal text-slate-500">WIB</span>
+                            </div>
+                            <div class="sm:hidden">${statusBadge}</div>
+                        </div>
+
+                        <div class="flex-grow flex items-center justify-between sm:justify-center gap-3 text-sm sm:text-base font-bold text-white">
+                            <span class="flex-1 text-left sm:text-right truncate">${match.home}</span>
+                            <span class="shrink-0 px-3 py-1 rounded-lg text-xs font-extrabold ${match.score ? 'bg-slate-800 text-emerald-400 border border-slate-700' : 'bg-slate-950/90 text-slate-400 border border-slate-800'}">
+                                ${match.score ? match.score : 'VS'}
+                            </span>
+                            <span class="flex-1 text-right sm:text-left truncate">${match.away}</span>
+                        </div>
+
+                        <div class="flex items-center justify-between sm:justify-end gap-3 sm:w-52 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-800/60">
+                            <div class="hidden sm:block">${statusBadge}</div>
+                            <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 group-hover:text-emerald-300 ml-auto sm:ml-0">
+                                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                                Analisis AI
+                                <i data-lucide="chevron-right" class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5"></i>
+                            </span>
+                        </div>
+                    `;
+                    listDiv.appendChild(card);
+                });
+
+                section.innerHTML = headerHtml;
+                section.appendChild(listDiv);
+                feed.appendChild(section);
+            });
+
+            lucide.createIcons();
+        }
+
+        function selectDate(dateStr) {
+            selectedDate = dateStr;
+            renderDateTabs();
+            currentMatches = generateFallbackSchedule(dateStr);
+            renderScheduleFeed();
+            document.getElementById('bannerBox').classList.add('hidden');
+        }
+
+        function showBanner(msg) {
+            document.getElementById('bannerText').textContent = msg;
+            document.getElementById('bannerBox').classList.remove('hidden');
+        }
+
+        // --- Fetch Helper with Exponential Backoff ---
+        async function fetchWithRetry(url, options, maxRetries = 3) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+                    return await response.json();
+                } catch (err) {
+                    if (i === maxRetries - 1) throw err;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        // --- Load Dynamic Schedule via Gemini AI ---
+        async function loadScheduleViaAI() {
+            if (!getGeminiApiKey()) {
+                showBanner('Masukkan Gemini API Key terlebih dahulu melalui tombol ⚙ API.');
+                return;
+            }
+
+            const feed = document.getElementById('scheduleFeed');
+            const loading = document.getElementById('scheduleLoading');
+            const btn = document.getElementById('refreshScheduleAiBtn');
+
+            feed.classList.add('hidden');
+            loading.classList.remove('hidden');
+            btn.disabled = true;
+            btn.classList.add('opacity-60');
+
+            const apiKey = getGeminiApiKey();
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const prompt = `Buat daftar 10-12 pertandingan sepak bola yang realistis dan menarik untuk jadwal tanggal ${formatIndoDate(selectedDate, true)} (${selectedDate}).
+Sertakan campuran dari liga berikut: Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Liga 1 Indonesia, dan Liga Champions.
+Gunakan jam kick-off dalam format HH:MM (WIB). Untuk status, pilih salah satu: "Akan Datang", "Live", atau "Selesai". Jika status "Akan Datang", kosongkan score (""). Jika "Live" atau "Selesai", berikan contoh skor realistis seperti "2 - 1".`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                league: { type: "STRING" },
+                                home: { type: "STRING" },
+                                away: { type: "STRING" },
+                                time: { type: "STRING" },
+                                status: { type: "STRING" },
+                                score: { type: "STRING" }
+                            },
+                            required: ["league", "home", "away", "time", "status"]
+                        }
+                    }
+                }
+            };
+
+            try {
+                const data = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawText) throw new Error('Respon kosong');
+                const parsed = JSON.parse(rawText);
+                currentMatches = parsed.map((m, idx) => ({
+                    id: `ai-${selectedDate}-${idx}`,
+                    league: m.league,
+                    home: m.home,
+                    away: m.away,
+                    time: m.time,
+                    status: m.status,
+                    score: m.score || null
+                }));
+                showBanner(`Jadwal untuk ${formatIndoDate(selectedDate, true)} berhasil diperbarui oleh AI.`);
+            } catch (err) {
+                console.error(err);
+                showBanner('Tidak dapat memuat jadwal baru dari AI saat ini. Menampilkan jadwal simulasi default.');
+            } finally {
+                loading.classList.add('hidden');
+                feed.classList.remove('hidden');
+                btn.disabled = false;
+                btn.classList.remove('opacity-60');
+                renderScheduleFeed();
+            }
+        }
+
+        // --- Analysis Modal Logic ---
+        function openAnalysisModal(match) {
+            lastSelectedMatch = match;
+            const modal = document.getElementById('analysisModal');
+            modal.classList.remove('hidden');
+            document.body.classList.add('overflow-hidden');
+
+            document.getElementById('modalLeagueSubtitle').textContent = `${match.league} • ${formatIndoDate(selectedDate, false)} • ${match.time} WIB`;
+            document.getElementById('modalResults').classList.add('hidden');
+            document.getElementById('modalError').classList.add('hidden');
+            document.getElementById('modalLoading').classList.remove('hidden');
+
+            const messages = [
+                `Menganalisis ${match.home} vs ${match.away}...`,
+                'Mengevaluasi form 5 laga terakhir & H2H...',
+                'Memeriksa kondisi cedera, taktik, dan xG...',
+                'Menghitung probabilitas & tebakan skor akhir...'
+            ];
+            let i = 0;
+            const statusEl = document.getElementById('modalLoadingStatus');
+            statusEl.textContent = messages[0];
+            clearInterval(loadingInterval);
+            loadingInterval = setInterval(() => {
+                i = (i + 1) % messages.length;
+                statusEl.textContent = messages[i];
+            }, 1200);
+
+            fetchMatchAnalysis(match);
+        }
+
+        function closeAnalysisModal() {
+            clearInterval(loadingInterval);
+            document.getElementById('analysisModal').classList.add('hidden');
+            document.body.classList.remove('overflow-hidden');
+        }
+
+        async function fetchMatchAnalysis(match) {
+            if (!getGeminiApiKey()) {
+                clearInterval(loadingInterval);
+                document.getElementById('modalLoading').classList.add('hidden');
+                document.getElementById('modalErrorText').textContent = 'Gemini API Key belum diatur. Tutup panel ini, lalu tekan tombol ⚙ API di bagian atas.';
+                document.getElementById('modalError').classList.remove('hidden');
+                return;
+            }
+
+            const systemInstruction = `Anda adalah analis taktik dan data sepak bola profesional berbahasa Indonesia.
+Berikan analisis objektif, realistis, dan mendalam.
+PENTING: Gunakan tingkat keyakinan realistis (45% - 78%), jangan menjanjikan kepastian mutlak.
+Pastikan jumlah homeWinProb + drawProb + awayWinProb TEPAT sama dengan 100.`;
+
+            const userPrompt = `Analisis pertandingan sepak bola berikut:
+Tim Tuan Rumah: ${match.home}
+Tim Tamu: ${match.away}
+Liga/Kompetisi: ${match.league}
+Tanggal: ${formatIndoDate(selectedDate, true)}
+
+Berikan tebakan skor akhir paling mungkin, probabilitas menang/seri/kalah, tingkat keyakinan AI, insight taktis AI (3-4 kalimat), perbandingan kekuatan tim (skala 0-100: Serangan, Pertahanan, Form Terakhir, Penguasaan Bola, Kedalaman Skuad), serta tepat 6 faktor penentu utama:
+1. Form 5 Laga Terakhir
+2. Rekor Head-to-Head (H2H)
+3. Kondisi Cedera & Kebugaran
+4. Faktor Kandang / Tandang
+5. Taktik Pelatih
+6. Motivasi & Jadwal Padat`;
+
+            const apiKey = getGeminiApiKey();
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const payload = {
+                systemInstruction: { parts: [{ text: systemInstruction }] },
+                contents: [{ parts: [{ text: userPrompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            homeWinProb: { type: "INTEGER" },
+                            drawProb: { type: "INTEGER" },
+                            awayWinProb: { type: "INTEGER" },
+                            predictedScore: { type: "STRING" },
+                            confidenceLevel: { type: "STRING" },
+                            confidencePercent: { type: "INTEGER" },
+                            narrativeSummary: { type: "STRING" },
+                            radarMetrics: {
+                                type: "OBJECT",
+                                properties: {
+                                    home: {
+                                        type: "OBJECT",
+                                        properties: {
+                                            attack: { type: "INTEGER" },
+                                            defense: { type: "INTEGER" },
+                                            form: { type: "INTEGER" },
+                                            possession: { type: "INTEGER" },
+                                            squadDepth: { type: "INTEGER" }
+                                        }
+                                    },
+                                    away: {
+                                        type: "OBJECT",
+                                        properties: {
+                                            attack: { type: "INTEGER" },
+                                            defense: { type: "INTEGER" },
+                                            form: { type: "INTEGER" },
+                                            possession: { type: "INTEGER" },
+                                            squadDepth: { type: "INTEGER" }
+                                        }
+                                    }
+                                }
+                            },
+                            factors: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        title: { type: "STRING" },
+                                        impact: { type: "STRING" },
+                                        summary: { type: "STRING" },
+                                        iconKey: { type: "STRING" }
+                                    }
+                                }
+                            }
+                        },
+                        required: ["homeWinProb", "drawProb", "awayWinProb", "predictedScore", "confidenceLevel", "confidencePercent", "narrativeSummary", "radarMetrics", "factors"]
+                    }
+                }
+            };
+
+            try {
+                const data = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawText) throw new Error('Respon AI kosong.');
+                const result = JSON.parse(rawText);
+                renderAnalysisResults(match, result);
+            } catch (error) {
+                console.error(error);
+                document.getElementById('modalLoading').classList.add('hidden');
+                document.getElementById('modalErrorText').textContent = 'Gagal menghubungi AI untuk menganalisis pertandingan ini. Silakan coba lagi.';
+                document.getElementById('modalError').classList.remove('hidden');
+            } finally {
+                clearInterval(loadingInterval);
+            }
+        }
+
+        function getFactorIcon(key) {
+            const map = {
+                form: 'trending-up',
+                h2h: 'history',
+                squad: 'users',
+                injury: 'heart-pulse',
+                tactic: 'compass',
+                home: 'home',
+                motivation: 'flame'
+            };
+            return map[key] || 'check-circle-2';
+        }
+
+        function getImpactBadge(impact) {
+            const norm = (impact || '').toLowerCase();
+            if (norm.includes('tinggi')) return 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+            if (norm.includes('sedang')) return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+            return 'bg-slate-500/15 text-slate-300 border-slate-500/30';
+        }
+
+        function renderAnalysisResults(match, data) {
+            document.getElementById('resHomeTeam').textContent = match.home;
+            document.getElementById('resAwayTeam').textContent = match.away;
+            document.getElementById('resScore').textContent = data.predictedScore || '1 - 1';
+            document.getElementById('resConfidenceBadge').textContent = `Keyakinan AI: ${data.confidenceLevel || 'Sedang'} (${data.confidencePercent || 60}%)`;
+
+            let hProb = Number(data.homeWinProb) || 0;
+            let dProb = Number(data.drawProb) || 0;
+            let aProb = Number(data.awayWinProb) || 0;
+            const total = hProb + dProb + aProb;
+            if (total !== 100 && total > 0) {
+                hProb = Math.round((hProb / total) * 100);
+                dProb = Math.round((dProb / total) * 100);
+                aProb = 100 - hProb - dProb;
+            }
+
+            document.getElementById('probHomeLabel').textContent = match.home;
+            document.getElementById('probAwayLabel').textContent = match.away;
+            document.getElementById('probHomeVal').textContent = `${hProb}%`;
+            document.getElementById('probDrawVal').textContent = `${dProb}%`;
+            document.getElementById('probAwayVal').textContent = `${aProb}%`;
+
+            document.getElementById('barHome').style.width = `${hProb}%`;
+            document.getElementById('barDraw').style.width = `${dProb}%`;
+            document.getElementById('barAway').style.width = `${aProb}%`;
+
+            document.getElementById('resNarrative').textContent = data.narrativeSummary || '-';
+
+            // Render Factor Cards
+            const factorsGrid = document.getElementById('factorsGrid');
+            factorsGrid.innerHTML = '';
+            (data.factors || []).forEach(f => {
+                const card = document.createElement('div');
+                card.className = 'bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2';
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="${getFactorIcon(f.iconKey)}" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                            <h6 class="text-xs font-bold text-white leading-snug">${f.title}</h6>
+                        </div>
+                        <span class="shrink-0 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${getImpactBadge(f.impact)}">${f.impact}</span>
+                    </div>
+                    <p class="text-xs text-slate-300 leading-relaxed">${f.summary}</p>
+                `;
+                factorsGrid.appendChild(card);
+            });
+
+            renderRadarChart(match.home, match.away, data.radarMetrics);
+
+            document.getElementById('modalLoading').classList.add('hidden');
+            document.getElementById('modalResults').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function renderRadarChart(homeTeam, awayTeam, metrics) {
+            const ctx = document.getElementById('radarChart').getContext('2d');
+            if (radarChartInstance) radarChartInstance.destroy();
+
+            const h = metrics?.home || { attack: 75, defense: 75, form: 72, possession: 70, squadDepth: 75 };
+            const a = metrics?.away || { attack: 75, defense: 75, form: 72, possession: 70, squadDepth: 75 };
+
+            radarChartInstance = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ['Serangan', 'Pertahanan', 'Form Terakhir', 'Penguasaan Bola', 'Kedalaman Skuad'],
+                    datasets: [
+                        {
+                            label: homeTeam,
+                            data: [h.attack, h.defense, h.form, h.possession, h.squadDepth],
+                            backgroundColor: 'rgba(16, 185, 129, 0.2)',
+                            borderColor: '#10b981',
+                            pointBackgroundColor: '#10b981',
+                            borderWidth: 2
+                        },
+                        {
+                            label: awayTeam,
+                            data: [a.attack, a.defense, a.form, a.possession, a.squadDepth],
+                            backgroundColor: 'rgba(14, 165, 233, 0.2)',
+                            borderColor: '#0ea5e9',
+                            pointBackgroundColor: '#0ea5e9',
+                            borderWidth: 2
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        r: {
+                            min: 40,
+                            max: 100,
+                            ticks: { stepSize: 20, color: '#64748b', backdropColor: 'transparent', font: { size: 9 } },
+                            grid: { color: 'rgba(148, 163, 184, 0.15)' },
+                            angleLines: { color: 'rgba(148, 163, 184, 0.15)' },
+                            pointLabels: { color: '#cbd5e1', font: { size: 11, weight: '600' } }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: '#e2e8f0', padding: 12, usePointStyle: true, font: { size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // --- Event Listeners ---
+        document.getElementById('customDatePicker').addEventListener('change', (e) => {
+            if (e.target.value) selectDate(e.target.value);
+        });
+
+        document.getElementById('teamSearchInput').addEventListener('input', (e) => {
+            searchQuery = e.target.value.trim();
+            renderScheduleFeed();
+        });
+
+        document.getElementById('modalRetryBtn').addEventListener('click', () => {
+            if (lastSelectedMatch) openAnalysisModal(lastSelectedMatch);
+        });
+
+        // --- Initialization ---
+        window.onload = function () {
+            renderDateTabs();
+            renderLeagueFilters();
+            currentMatches = generateFallbackSchedule(selectedDate);
+            renderScheduleFeed();
+            lucide.createIcons();
+            if (!getGeminiApiKey()) {
+                showBanner('PitchIQ siap digunakan. Untuk fitur AI, tekan tombol ⚙ API dan masukkan Gemini API Key.');
+            }
+        };
+    </script>
+</body>
+</html>
